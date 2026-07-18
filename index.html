@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plex Missing Posters</title>
+<style>
+  :root{
+    --bg:#1a1a1d; --panel:#232327; --panel2:#2b2b30; --line:#3a3a40;
+    --text:#e8e8ea; --muted:#9a9aa2; --accent:#e5a00d; --accent2:#cc7b19;
+    --danger:#e5484d; --ok:#30a46c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);}
+  header{background:var(--panel);border-bottom:1px solid var(--line);padding:18px 24px;position:sticky;top:0;z-index:10;}
+  h1{margin:0;font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
+  h1 .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  main{padding:24px;max-width:1200px;margin:0 auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:20px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:600;letter-spacing:.02em}
+  input[type=text],input[type=password]{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px 12px;font-size:14px}
+  input:focus{outline:none;border-color:var(--accent)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .field{margin-bottom:14px}
+  .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
+  button{background:var(--accent);color:#1a1a1d;border:none;border-radius:8px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}
+  button:hover{background:var(--accent2)}
+  button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  button.secondary:hover{background:#34343a}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .check{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+  .check input{width:16px;height:16px;accent-color:var(--accent)}
+  .status{margin-top:14px;font-size:13px;color:var(--muted);min-height:18px}
+  .status.err{color:var(--danger)}
+  .bar{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:10px;display:none}
+  .bar > div{height:100%;background:var(--accent);width:0;transition:width .2s}
+  .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+  .toolbar input[type=text]{max-width:280px}
+  select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:9px 12px;font-size:14px}
+  .count{margin-left:auto;color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+  .item{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+  .item:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .thumb{aspect-ratio:2/3;background:repeating-linear-gradient(45deg,#2b2b30,#2b2b30 10px,#26262b 10px,#26262b 20px);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;text-align:center;padding:10px}
+  .thumb svg{width:34px;height:34px;opacity:.5}
+  .meta{padding:10px 12px}
+  .title{font-size:13px;font-weight:600;line-height:1.3;margin-bottom:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .tags{display:flex;gap:6px;flex-wrap:wrap}
+  .tag{font-size:10px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:2px 6px}
+  .tag.lib{color:var(--accent)}
+  .fixbtn{margin-top:8px;width:100%;background:var(--accent);color:#1a1a1d;border:none;border-radius:6px;padding:6px;font-size:12px;font-weight:700;cursor:pointer}
+  .fixbtn:hover{background:var(--accent2)}
+  .fixbtn:disabled{opacity:.6;cursor:default}
+  .fixbtn.fail{background:var(--danger);color:#fff}
+  .item.fixed{opacity:.75}
+  .badge-fixed{display:inline-block;background:var(--ok);color:#06180f;font-size:11px;font-weight:700;border-radius:6px;padding:5px 8px;margin-top:8px;width:100%;text-align:center}
+  .empty{text-align:center;color:var(--muted);padding:50px 20px}
+  .empty.good{color:var(--ok)}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5}
+  a.link{color:var(--accent)}
+  code{background:var(--panel2);padding:1px 5px;border-radius:4px;font-size:12px}
+  #results{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot"></span>Plex Missing Posters</h1>
+  <div class="sub">Find movies &amp; shows on your Plex server that have no poster, and jump straight to each one to fix it.</div>
+</header>
+<main>
+  <div class="card">
+    <div class="actions" style="margin-bottom:16px">
+      <button id="signInBtn" class="secondary">🔑 Sign in with Plex</button>
+      <span class="hint" style="margin:0">Signs you in through Plex's own login and fills the token &amp; server automatically. Or enter them manually below.</span>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label>Plex server URL</label>
+        <input type="text" id="baseUrl" placeholder="http://192.168.1.50:32400" autocomplete="off">
+        <select id="serverSelect" style="width:100%;margin-top:8px;display:none"></select>
+      </div>
+      <div class="field">
+        <label>Plex token (X-Plex-Token)</label>
+        <input type="password" id="token" placeholder="your Plex token" autocomplete="off">
+      </div>
+    </div>
+    <div class="actions">
+      <button id="scanBtn">Scan for missing posters</button>
+      <label class="check"><input type="checkbox" id="scanChildren"> Also check TV seasons &amp; episodes (slower)</label>
+      <label class="check"><input type="checkbox" id="remember" checked> Remember URL &amp; token on this device</label>
+    </div>
+    <div class="bar" id="bar"><div id="barFill"></div></div>
+    <div class="status" id="status"></div>
+    <div class="hint">
+      Your token &amp; URL stay on this device — nothing is sent anywhere except directly to your Plex server and Plex's login service.
+      Prefer to do it by hand? Play any item in Plex Web → <code>Get Info</code> → <code>View XML</code>, then copy the <code>X-Plex-Token</code> from the URL.
+      <span id="corsHint"></span>
+    </div>
+  </div>
+
+  <div id="results">
+    <div class="toolbar">
+      <input type="text" id="search" placeholder="Filter by title…">
+      <select id="libFilter"><option value="">All libraries</option></select>
+      <select id="typeFilter">
+        <option value="">All types</option>
+        <option value="movie">Movies</option>
+        <option value="show">Shows</option>
+        <option value="season">Seasons</option>
+        <option value="episode">Episodes</option>
+      </select>
+      <button id="fixAllBtn">✨ Fix all posters</button>
+      <button class="secondary" id="csvBtn">Export CSV</button>
+      <input type="text" id="diagTitle" placeholder="Diagnose: type an exact title…" style="max-width:240px">
+      <button class="secondary" id="diagBtn" title="Dump raw Plex data for a title so the detection can be verified">🔍 Diagnose</button>
+      <span class="count" id="count"></span>
+    </div>
+    <pre id="diag" style="display:none;background:#111;border:1px solid var(--line);border-radius:8px;padding:14px;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;margin-bottom:16px"></pre>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const baseUrlEl=$("baseUrl"), tokenEl=$("token"), statusEl=$("status"),
+        bar=$("bar"), barFill=$("barFill"), grid=$("grid"), results=$("results"),
+        libFilter=$("libFilter"), typeFilter=$("typeFilter"), search=$("search"),
+        countEl=$("count");
+  let machineId="", allMissing=[], baseUrl="";
+
+  const PRODUCT="Plex Missing Posters";
+  const PLEX="https://plex.tv/api/v2";
+
+  // restore saved creds
+  try{
+    const saved=JSON.parse(localStorage.getItem("plexMissingPosters")||"{}");
+    if(saved.baseUrl) baseUrlEl.value=saved.baseUrl;
+    if(saved.token) tokenEl.value=saved.token;
+  }catch(e){}
+
+  // stable client id for the Plex PIN flow
+  function clientId(){
+    let id=localStorage.getItem("plexClientId");
+    if(!id){
+      id=(crypto.randomUUID&&crypto.randomUUID())||
+         ("mp-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+      localStorage.setItem("plexClientId",id);
+    }
+    return id;
+  }
+  function plexHeaders(cid){
+    return {"Accept":"application/json","X-Plex-Product":PRODUCT,
+            "X-Plex-Client-Identifier":cid};
+  }
+
+  // --- Sign in with Plex (official PIN / OAuth flow) ---
+  async function signIn(){
+    const cid=clientId();
+    $("signInBtn").disabled=true;
+    setStatus("Opening Plex sign-in…");
+    let pinWin=null;
+    try{
+      // pre-open a tab synchronously so the browser doesn't block the popup
+      pinWin=window.open("about:blank","_blank");
+      const res=await fetch(PLEX+"/pins?strong=true",{method:"POST",headers:plexHeaders(cid)});
+      if(!res.ok) throw new Error("Plex sign-in request failed (HTTP "+res.status+")");
+      const pin=await res.json();
+      const authUrl="https://app.plex.tv/auth#?"+
+        "clientID="+encodeURIComponent(cid)+
+        "&code="+encodeURIComponent(pin.code)+
+        "&context%5Bdevice%5D%5Bproduct%5D="+encodeURIComponent(PRODUCT);
+      if(pinWin) pinWin.location=authUrl; else window.open(authUrl,"_blank");
+      setStatus("Waiting for you to approve sign-in in the Plex tab…");
+
+      const token=await pollPin(pin.id,cid);
+      if(pinWin) try{pinWin.close();}catch(e){}
+      if(!token){setStatus("Sign-in timed out. Try again.",true);return;}
+
+      tokenEl.value=token;
+      setStatus("Signed in. Looking for your servers…");
+      await loadServers(token,cid);
+      setStatus("Signed in ✓ — token filled. Pick YOUR server from the dropdown (the list includes servers shared with you), then scan. Use a 'local' address if you're on the same network, otherwise the public or 'relay' one.");
+    }catch(err){
+      if(pinWin) try{pinWin.close();}catch(e){}
+      setStatus("Sign-in error: "+err.message+" — you can still enter the token manually.",true);
+    }finally{
+      $("signInBtn").disabled=false;
+    }
+  }
+
+  function pollPin(id,cid){
+    return new Promise(resolve=>{
+      const started=Date.now();
+      const tick=async()=>{
+        if(Date.now()-started>180000){resolve("");return;} // 3 min
+        try{
+          const r=await fetch(PLEX+"/pins/"+id,{headers:plexHeaders(cid)});
+          if(r.ok){
+            const p=await r.json();
+            if(p.authToken){resolve(p.authToken);return;}
+          }
+        }catch(e){/* keep polling */}
+        setTimeout(tick,2000);
+      };
+      tick();
+    });
+  }
+
+  async function loadServers(token,cid){
+    try{
+      const r=await fetch(PLEX+"/resources?includeHttps=1&includeRelay=1",
+        {headers:Object.assign(plexHeaders(cid),{"X-Plex-Token":token})});
+      if(!r.ok) return;
+      const list=await r.json();
+      const conns=[];
+      (list||[]).forEach(dev=>{
+        if((dev.provides||"").indexOf("server")===-1) return;
+        (dev.connections||[]).forEach(c=>{
+          conns.push({name:dev.name,uri:c.uri,local:c.local,relay:c.relay});
+        });
+      });
+      if(conns.length===0) return;
+      // prefer non-relay, then local; keep order otherwise
+      conns.sort((a,b)=>(a.relay?1:0)-(b.relay?1:0)||(b.local?1:0)-(a.local?1:0));
+      serverSelect.innerHTML='<option value="">— choose a server connection —</option>'+
+        conns.map(c=>'<option value="'+esc(c.uri)+'">'+esc(c.name)+" — "+esc(c.uri)+
+          (c.local?" (local)":c.relay?" (relay)":"")+'</option>').join("");
+      serverSelect.style.display="block";
+      // don't auto-pick: the list may include servers shared with you by others
+    }catch(e){/* discovery is best-effort */}
+  }
+
+  const serverSelect=$("serverSelect");
+
+  function setStatus(msg,isErr){statusEl.textContent=msg;statusEl.className="status"+(isErr?" err":"");}
+  function normalize(u){return (u||"").trim().replace(/\/+$/,"");}
+  function withToken(path,token){return baseUrl+path+(path.indexOf("?")>-1?"&":"?")+"X-Plex-Token="+encodeURIComponent(token);}
+
+  // Simple GET → XML Document (no custom headers → avoids CORS preflight)
+  async function getXml(path,token,timeoutMs){
+    const ctl=new AbortController();
+    const t=setTimeout(()=>ctl.abort(),timeoutMs||20000);
+    let res;
+    try{
+      res=await fetch(withToken(path,token),{method:"GET",signal:ctl.signal});
+    }catch(e){
+      if(e.name==="AbortError") throw new Error("Couldn't reach this server connection (timed out). Try a different one from the dropdown.");
+      throw new Error("Couldn't reach this server connection. Try a different one from the dropdown.");
+    }finally{ clearTimeout(t); }
+    if(!res.ok) throw new Error("HTTP "+res.status+" for "+path);
+    const txt=await res.text();
+    const doc=new DOMParser().parseFromString(txt,"text/xml");
+    if(doc.querySelector("parsererror")) throw new Error("Could not parse response from "+path);
+    return doc;
+  }
+
+  // The definitive test: an item's posters list. Plex marks the active poster
+  // selected="1". An item with candidates but NONE selected has no real poster
+  // (confirmed against Destined 2, which had 8 candidates all selected="0").
+  // Returns: true = a poster is selected, false = none selected (missing),
+  //          null = inconclusive (request failed or list empty) -> skip, don't flag.
+  async function hasSelectedPoster(rk,token){
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const doc=await getXml("/library/metadata/"+rk+"/posters",token,25000);
+        const photos=Array.from(doc.querySelectorAll("Photo"));
+        if(photos.length===0) return null;          // empty = inconclusive, never flag
+        return photos.some(p=>p.getAttribute("selected")==="1");
+      }catch(e){ if(attempt===1) return null; }
+    }
+    return null;
+  }
+
+  // limited-concurrency runner
+  async function runPool(list,limit,worker,onProgress){
+    let i=0, active=0, doneCount=0;
+    return new Promise(resolve=>{
+      const next=()=>{
+        if(i>=list.length && active===0){resolve();return;}
+        while(active<limit && i<list.length){
+          const idx=i++; active++;
+          Promise.resolve(worker(list[idx],idx)).finally(()=>{
+            active--; doneCount++;
+            if(onProgress) onProgress(doneCount,list.length);
+            next();
+          });
+        }
+      };
+      next();
+    });
+  }
+
+  function plexLink(ratingKey){
+    if(!machineId||!ratingKey) return "#";
+    const key=encodeURIComponent("/library/metadata/"+ratingKey);
+    return baseUrl+"/web/index.html#!/server/"+machineId+"/details?key="+key;
+  }
+
+  async function scan(){
+    baseUrl=normalize(baseUrlEl.value);
+    const token=tokenEl.value.trim();
+    if(!baseUrl||!token){setStatus("Enter both your Plex server URL and token.",true);return;}
+    if($("remember").checked){
+      localStorage.setItem("plexMissingPosters",JSON.stringify({baseUrl,token}));
+    }else{
+      localStorage.removeItem("plexMissingPosters");
+    }
+
+    $("scanBtn").disabled=true;
+    allMissing=[]; grid.innerHTML=""; results.style.display="none";
+    bar.style.display="block"; barFill.style.width="0";
+    setStatus("Connecting to Plex…");
+
+    try{
+      // machine identifier for deep links
+      try{
+        const root=await getXml("/",token);
+        machineId=root.documentElement.getAttribute("machineIdentifier")||"";
+      }catch(e){ machineId=""; }
+
+      const secDoc=await getXml("/library/sections",token);
+      const dirs=Array.from(secDoc.querySelectorAll("Directory"))
+        .filter(d=>["movie","show"].includes(d.getAttribute("type")));
+      if(dirs.length===0){setStatus("No movie or show libraries found on this server.",true);$("scanBtn").disabled=false;bar.style.display="none";return;}
+
+      const doChildren=$("scanChildren").checked;
+      // --- Phase 1: list every item + its thumb path (few requests) ---
+      const items=[];
+      const add=(el,type,title,lib)=>{
+        const rk=el.getAttribute("ratingKey"); if(!rk) return;
+        items.push({ratingKey:rk,title:title,year:el.getAttribute("year")||"",type:type,library:lib,thumb:el.getAttribute("thumb")||""});
+      };
+      for(const dir of dirs){
+        const key=dir.getAttribute("key");
+        const libTitle=dir.getAttribute("title")||"Library";
+        const libType=dir.getAttribute("type"); // movie | show
+        setStatus("Listing “"+libTitle+"”…");
+
+        const doc=await getXml("/library/sections/"+key+"/all",token);
+        if(libType==="movie"){
+          for(const n of Array.from(doc.querySelectorAll("Video"))) add(n,"movie",n.getAttribute("title")||"(untitled)",libTitle);
+        } else {
+          const shows=Array.from(doc.querySelectorAll("Directory"));
+          for(const n of shows) add(n,"show",n.getAttribute("title")||"(untitled)",libTitle);
+          if(doChildren){
+            const list=shows.map(n=>({rk:n.getAttribute("ratingKey"),title:n.getAttribute("title")||""})).filter(s=>s.rk);
+            let sc=0;
+            await runPool(list,8,async(sh)=>{
+              try{
+                const seasons=await getXml("/library/metadata/"+sh.rk+"/children",token);
+                for(const s of Array.from(seasons.querySelectorAll("Directory"))){
+                  const si=s.getAttribute("index");
+                  add(s,"season",sh.title+" — "+(s.getAttribute("title")||(si?"Season "+si:"Season")),libTitle);
+                }
+                const eps=await getXml("/library/metadata/"+sh.rk+"/allLeaves",token);
+                for(const e of Array.from(eps.querySelectorAll("Video"))){
+                  const pe=e.getAttribute("parentIndex"), ie=e.getAttribute("index");
+                  const code=(pe?("S"+String(pe).padStart(2,"0")):"")+(ie?("E"+String(ie).padStart(2,"0")):"");
+                  add(e,"episode",sh.title+(code?" — "+code:"")+" "+(e.getAttribute("title")||""),libTitle);
+                }
+              }catch(e){/* skip unreachable show */}
+            },(d,total)=>{
+              barFill.style.width=Math.round(d/total*30)+"%"; // listing = first 30% of bar
+              if(d%5===0||d===total) setStatus("Listing “"+libTitle+"” — "+d+"/"+total+" shows…");
+            });
+          }
+        }
+      }
+
+      if(items.length===0){setStatus("No items found in your movie/show libraries.",true);bar.style.display="none";$("scanBtn").disabled=false;return;}
+
+      // --- Phase 2: render each poster in an <img> (same as the Plex UI).
+      // A real poster loads with real dimensions; a missing one errors or loads 0x0. ---
+      let errCount=0;
+      setStatus("Checking posters 0/"+items.length+"…");
+      await runPool(items,16,async(it)=>{
+        if(!it.thumb || !it.thumb.trim()){ allMissing.push(it); return; }
+        const res=await imgProbe(transcodeUrl(it.thumb,token,48,72));
+        if(res.r==="error" || (res.r==="load" && (!res.w || !res.h))) allMissing.push(it);
+        else if(res.r==="timeout") errCount++;
+      },(d,total)=>{
+        barFill.style.width=Math.round(30+d/total*70)+"%";
+        if(d%20===0||d===total) setStatus("Checking posters "+d+"/"+total+"… ("+allMissing.length+" missing so far)");
+      });
+
+      allMissing.sort((a,b)=>a.library.localeCompare(b.library)||a.title.localeCompare(b.title));
+
+      bar.style.display="none";
+      buildLibFilter();
+      render();
+      results.style.display="block";
+      const errNote=errCount?" ("+errCount+" couldn't be checked)":"";
+      if(allMissing.length===0){
+        setStatus("Scan complete — every item has a working poster. 🎉"+errNote);
+      }else{
+        setStatus("Scan complete. Found "+allMissing.length+" item"+(allMissing.length===1?"":"s")+" with no poster."+errNote);
+      }
+    }catch(err){
+      bar.style.display="none";
+      setStatus("Error: "+err.message,true);
+      $("corsHint").innerHTML=" &nbsp;•&nbsp; If this is a connection/CORS error, open Plex over the same protocol as this page and make sure the URL is reachable from this browser.";
+    }finally{
+      $("scanBtn").disabled=false;
+    }
+  }
+
+  function buildLibFilter(){
+    const libs=[...new Set(allMissing.map(m=>m.library))].sort();
+    libFilter.innerHTML='<option value="">All libraries</option>'+
+      libs.map(l=>'<option>'+esc(l)+'</option>').join("");
+  }
+
+  function esc(s){return (s+"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+
+  const posterIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>';
+
+  function filtered(){
+    const q=search.value.trim().toLowerCase();
+    const lf=libFilter.value, tf=typeFilter.value;
+    return allMissing.filter(m=>
+      (!q||m.title.toLowerCase().includes(q)) &&
+      (!lf||m.library===lf) &&
+      (!tf||m.type===tf));
+  }
+
+  function render(){
+    const items=filtered();
+    countEl.textContent=items.length+" of "+allMissing.length+" shown";
+    if(items.length===0){
+      grid.innerHTML='<div class="empty'+(allMissing.length===0?" good":"")+'">'+
+        (allMissing.length===0?"No missing posters — you're all set.":"No items match your filters.")+'</div>';
+      return;
+    }
+    grid.innerHTML=items.map(m=>{
+      const link=plexLink(m.ratingKey);
+      const foot = m.fixed
+        ? '<span class="badge-fixed">✓ Poster set</span>'
+        : '<button class="fixbtn" data-rk="'+esc(m.ratingKey)+'">Fix poster</button>';
+      return '<div class="item'+(m.fixed?' fixed':'')+'" data-rk="'+esc(m.ratingKey)+'">'+
+        '<a class="thumb" href="'+link+'" target="_blank" rel="noopener" title="Open in Plex">'+posterIcon+'</a>'+
+        '<div class="meta">'+
+          '<div class="title">'+esc(m.title)+'</div>'+
+          '<div class="tags">'+
+            '<span class="tag lib">'+esc(m.library)+'</span>'+
+            '<span class="tag">'+esc(m.type)+'</span>'+
+            (m.year?'<span class="tag">'+esc(m.year)+'</span>':'')+
+          '</div>'+
+          foot+
+        '</div>'+
+      '</div>';
+    }).join("");
+  }
+
+  function exportCsv(){
+    const items=filtered();
+    const rows=[["Title","Type","Year","Library","Plex Link","ratingKey"]]
+      .concat(items.map(m=>[m.title,m.type,m.year,m.library,plexLink(m.ratingKey),m.ratingKey]));
+    const csv=rows.map(r=>r.map(v=>'"'+(v+"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="plex-missing-posters.csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // Load a URL in an <img> (works cross-origin without CORS) and report result.
+  function imgProbe(url){
+    return new Promise(resolve=>{
+      const img=new Image();
+      let done=false;
+      const t=setTimeout(()=>{ if(!done){done=true;img.src="";resolve({r:"timeout"});} },15000);
+      img.onload=()=>{ if(done)return; done=true; clearTimeout(t); resolve({r:"load",w:img.naturalWidth,h:img.naturalHeight}); };
+      img.onerror=()=>{ if(done)return; done=true; clearTimeout(t); resolve({r:"error"}); };
+      img.src=url;
+    });
+  }
+  function transcodeUrl(thumbPath,token,w,h){
+    return baseUrl+"/photo/:/transcode?width="+w+"&height="+h+"&minSize=1&upscale=1&url="+
+      encodeURIComponent(thumbPath)+"&X-Plex-Token="+encodeURIComponent(token);
+  }
+
+  async function rawText(path,token){
+    const ctl=new AbortController();
+    const t=setTimeout(()=>ctl.abort(),20000);
+    try{
+      const r=await fetch(withToken(path,token),{method:"GET",signal:ctl.signal});
+      return "HTTP "+r.status+"\n"+(await r.text());
+    }catch(e){ return "REQUEST FAILED: "+e.message; }
+    finally{ clearTimeout(t); }
+  }
+
+  async function diagnose(){
+    const diag=$("diag");
+    diag.style.display="block";
+    const token=tokenEl.value.trim();
+    baseUrl=normalize(baseUrlEl.value);
+    const q=$("diagTitle").value.trim();
+    if(!baseUrl||!token){diag.textContent="Enter your server URL and token first.";return;}
+    if(!q){diag.textContent="Type the exact title of an item you KNOW has no poster, then click Diagnose.";return;}
+
+    diag.textContent="Searching Plex for “"+q+"”…";
+    let rk="", found="";
+    try{
+      const doc=await getXml("/search?query="+encodeURIComponent(q),token,20000);
+      const hit=doc.querySelector("Video, Directory");
+      if(!hit){diag.textContent="No item found matching “"+q+"”. Try the exact title as it appears in Plex.";return;}
+      rk=hit.getAttribute("ratingKey");
+      found=(hit.getAttribute("title")||"")+" ["+(hit.getAttribute("type")||"?")+"]  thumb="+(hit.getAttribute("thumb")||"(none)");
+    }catch(e){ diag.textContent="Search failed: "+e.message; return; }
+
+    diag.textContent="Found: "+found+"\nFetching raw data…";
+    const meta=await rawText("/library/metadata/"+rk,token);
+    const posters=await rawText("/library/metadata/"+rk+"/posters",token);
+
+    // Does the thumbnail image actually load? (tests the "broken thumb" theory)
+    let thumbReport="(no thumb attribute)";
+    const thumbMatch=meta.match(/thumb="([^"]+)"/);
+    if(thumbMatch){
+      const thumbPath=thumbMatch[1];
+      try{
+        const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),20000);
+        const r=await fetch(withToken(thumbPath,token),{method:"GET",signal:ctl.signal});
+        clearTimeout(to);
+        const buf=await r.arrayBuffer();
+        thumbReport="path="+thumbPath+"\n  HTTP "+r.status+
+          "  content-type="+(r.headers.get("content-type")||"?")+
+          "  bytes="+buf.byteLength;
+      }catch(e){ thumbReport="path="+thumbMatch[1]+"\n  FETCH FAILED: "+e.message; }
+    }
+
+    // <img> probes (no CORS needed) — this is how the Plex UI actually renders posters
+    let imgReport="(no thumb)";
+    if(thumbMatch){
+      const raw=await imgProbe(withToken(thumbMatch[1],token));
+      const tc=await imgProbe(transcodeUrl(thumbMatch[1],token,48,72));
+      const fmt=o=>o.r==="load"?("load "+o.w+"x"+o.h):o.r;
+      imgReport="raw thumb via <img>:    "+fmt(raw)+"\n  transcoded via <img>:   "+fmt(tc);
+    }
+
+    diag.textContent=
+      "=== SEARCH HIT ===\n"+found+"  (ratingKey "+rk+")\n\n"+
+      "=== IMG PROBE (how the UI renders) ===\n"+imgReport+"\n\n"+
+      "=== THUMB IMAGE LOAD TEST (fetch) ===\n"+thumbReport+"\n\n"+
+      "=== /library/metadata/"+rk+" ===\n"+meta+"\n\n"+
+      "=== /library/metadata/"+rk+"/posters ===\n"+posters;
+  }
+
+  // --- Auto-fix: pick the best candidate poster and set it in Plex ---
+  function pickPoster(photos){
+    const pref=["tmdb","tvdb","fanarttv","imdb"];
+    for(const p of pref){
+      const hit=photos.find(x=>x.getAttribute("provider")===p);
+      if(hit) return hit.getAttribute("ratingKey");
+    }
+    const nonDefault=photos.find(x=>{const pr=x.getAttribute("provider"); return pr && pr!=="gracenote" && pr!=="plex";});
+    if(nonDefault) return nonDefault.getAttribute("ratingKey");
+    return photos.length ? photos[0].getAttribute("ratingKey") : null;
+  }
+
+  async function plexPut(path,token){
+    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
+    try{ const r=await fetch(withToken(path,token),{method:"PUT",signal:ctl.signal}); return r.ok; }
+    catch(e){ return false; } finally{ clearTimeout(to); }
+  }
+
+  async function fixItem(it,token){
+    try{
+      const doc=await getXml("/library/metadata/"+it.ratingKey+"/posters",token,25000);
+      const photos=Array.from(doc.querySelectorAll("Photo"));
+      const key=pickPoster(photos);
+      if(!key) return {ok:false,reason:"no candidates"};
+      const ok=await plexPut("/library/metadata/"+it.ratingKey+"/poster?url="+encodeURIComponent(key),token);
+      if(!ok) return {ok:false,reason:"set failed"};
+      let thumb=it.thumb;
+      try{
+        const m=await getXml("/library/metadata/"+it.ratingKey,token,15000);
+        const v=m.querySelector("Video, Directory");
+        if(v && v.getAttribute("thumb")) thumb=v.getAttribute("thumb");
+      }catch(e){}
+      it.fixed=true; it.thumb=thumb;
+      return {ok:true,thumb};
+    }catch(e){ return {ok:false,reason:e.message}; }
+  }
+
+  function markFixed(rk,thumb){
+    const card=grid.querySelector('.item[data-rk="'+rk+'"]');
+    if(!card) return;
+    card.classList.add("fixed");
+    const btn=card.querySelector(".fixbtn");
+    if(btn) btn.outerHTML='<span class="badge-fixed">✓ Poster set</span>';
+    const thumbA=card.querySelector(".thumb");
+    if(thumbA && thumb){
+      const im=new Image();
+      im.style.width="100%"; im.style.height="100%"; im.style.objectFit="cover";
+      im.onload=()=>{ thumbA.innerHTML=""; thumbA.appendChild(im); };
+      im.src=transcodeUrl(thumb,tokenEl.value.trim(),200,300);
+    }
+    const left=allMissing.filter(x=>!x.fixed).length;
+    countEl.textContent=left+" remaining / "+allMissing.length+" found";
+  }
+
+  grid.addEventListener("click",async(e)=>{
+    const btn=e.target.closest(".fixbtn"); if(!btn) return;
+    e.preventDefault();
+    const rk=btn.getAttribute("data-rk");
+    const it=allMissing.find(x=>x.ratingKey===rk); if(!it) return;
+    btn.disabled=true; btn.classList.remove("fail"); btn.textContent="Fixing…";
+    const r=await fixItem(it,tokenEl.value.trim());
+    if(r.ok){ markFixed(rk,r.thumb); }
+    else { btn.disabled=false; btn.classList.add("fail"); btn.textContent="Retry"; }
+  });
+
+  async function fixAll(){
+    const token=tokenEl.value.trim();
+    const todo=allMissing.filter(x=>!x.fixed);
+    if(todo.length===0){ setStatus("Nothing left to fix."); return; }
+    if(!confirm("Set a poster for "+todo.length+" item"+(todo.length===1?"":"s")+"?\n\nFor each, this picks the best available artwork (TMDB, then TVDB/IMDb) and updates your Plex library. You can change any of them later in Plex.")) return;
+    $("fixAllBtn").disabled=true;
+    bar.style.display="block"; barFill.style.width="0";
+    let ok=0, fail=0;
+    await runPool(todo,3,async(it)=>{
+      const r=await fixItem(it,token);
+      if(r.ok){ ok++; markFixed(it.ratingKey,r.thumb); } else fail++;
+    },(d,total)=>{
+      barFill.style.width=Math.round(d/total*100)+"%";
+      setStatus("Fixing posters "+d+"/"+total+"… ("+ok+" set"+(fail?", "+fail+" failed":"")+")");
+    });
+    bar.style.display="none";
+    $("fixAllBtn").disabled=false;
+    setStatus("Done — set posters for "+ok+" item"+(ok===1?"":"s")+(fail?"; "+fail+" couldn't be set (try again or set those by hand)":".")+"");
+  }
+  $("fixAllBtn").addEventListener("click",fixAll);
+
+  $("diagBtn").addEventListener("click",diagnose);
+  $("signInBtn").addEventListener("click",signIn);
+  serverSelect.addEventListener("change",function(){ if(this.value) baseUrlEl.value=this.value; });
+  $("scanBtn").addEventListener("click",scan);
+  $("csvBtn").addEventListener("click",exportCsv);
+  [search,libFilter,typeFilter].forEach(el=>el.addEventListener("input",render));
+})();
+</script>
+</body>
+</html>
